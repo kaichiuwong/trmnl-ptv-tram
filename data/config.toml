@@ -1,0 +1,8 @@
+[api]
+enabled = true
+
+# Schedule the update-tram function to run every 5 minutes.
+# The `schedule` field uses standard cron syntax (UTC).
+[functions.update-tram]
+verify_jwt = false
+schedule = "*/5 * * * *"

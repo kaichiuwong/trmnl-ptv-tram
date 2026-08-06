@@ -1,0 +1,73 @@
+<div class="layout layout--col layout--stretch" style="text-align: left; font-family: Arial, Helvetica, sans-serif; gap: 6px;">
+
+  <!-- HEADER: Styled like PTV tram stop sign -->
+  <div style="background: #393939; border-radius: 6px; padding: 10px 16px; display: flex; align-items: center; gap: 12px;">
+
+    <!-- Station name block -->
+    <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 8px;">
+      <div style="font-size: 70px; font-weight: 600; color: white; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ stop_name }}</div>
+      <div style="font-size: 24px; font-weight: 100; color: white; opacity: 0.7; line-height: 1.2; font-family: Arial, Helvetica, sans-serif;">Stop {{ stop_id }}</div>
+    </div>
+
+    <!-- PTV logo -->
+    <div style="flex-shrink: 0; display: flex; align-items: center;">
+      <img src="https://transport.vic.gov.au/resources/themes/ptv-mpw/public/images/logo-simple.svg" style="height: 44px; filter: brightness(0) invert(1);" />
+    </div>
+
+  </div>
+
+  <!-- UPPER ROW: Departures — each route is a segmented box -->
+  <div class="flex flex--col stretch-y" style="gap: 6px; width: 100%;">
+    {% for departure in departures %}
+    <div style="display: flex; flex: 1; width: 100%; border: 2px solid black; border-radius: 6px; overflow: hidden;">
+
+      <!-- Route Number Box -->
+      <div style="background: {{ departure.bg_color }}; width: 110px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 14px;">
+        <span style="font-size: 52px; font-weight: 700; color: {{ departure.text_color }}; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ departure.route }}</span>
+      </div>
+
+      <!-- Destination Box -->
+      <div style="flex: 1; display: flex; align-items: center; padding: 8px 18px; border-left: 2px solid black;">
+        <span style="font-size: 38px; font-weight: 600; line-height: 1.1; font-family: Arial, Helvetica, sans-serif;">{{ departure.destination }}</span>
+      </div>
+
+      <!-- Minutes Box -->
+      <div style="width: 130px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 8px 14px; border-left: 2px solid black; gap: 4px;">
+        {% if departure.minutes %}
+          <span style="font-size: 68px; font-weight: 700; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ departure.minutes }}</span>
+          <span style="font-size: 24px; align-self: flex-end; padding-bottom: 8px; font-family: Arial, Helvetica, sans-serif;">min</span>
+        {% elsif departure.time %}
+          <span style="font-size: 48px; font-weight: 700; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ departure.time }}</span>
+        {% else %}
+          <span style="font-size: 48px; font-weight: 700; line-height: 1; font-family: Arial, Helvetica, sans-serif;">now</span>
+        {% endif %}
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- LOWER ROW: Service Updates — boxed with header bar -->
+  <div class="flex flex--col stretch-y" style="border: 2px solid black; border-radius: 6px; overflow: hidden; margin-top: 2px; width: 100%;">
+    {% if service_alert %}
+      <div style="background: black; padding: 8px 16px; display: flex; align-items: center; gap: 10px;">
+        <span style="font-size: 32px; color: white; line-height: 1; font-family: Arial, Helvetica, sans-serif;">ⓘ</span>
+        <span style="font-size: 30px; font-weight: 700; color: white; font-family: Arial, Helvetica, sans-serif;">Service Updates</span>
+      </div>
+      <div style="flex: 1; display: flex; align-items: center; padding: 10px 18px;">
+        <span style="font-size: 28px; line-height: 1.4; font-family: Arial, Helvetica, sans-serif;">{{ service_alert }}</span>
+      </div>
+    {% else %}
+      <div style="flex: 1; display: flex; align-items: center; padding: 10px 18px;">
+        <span style="font-size: 28px; font-family: Arial, Helvetica, sans-serif;">No service alerts at this time.</span>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<div class="title_bar">
+  <img class="image" src="https://upload.wikimedia.org/wikipedia/en/thumb/3/37/YarraTramsLogoNew.svg/330px-YarraTramsLogoNew.svg.png"" />
+  <span class="title">tramTRACKER</span>
+  <span class="instance">Last Synced: {{ last_sync }}</span>
+</div>
