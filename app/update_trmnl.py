@@ -20,12 +20,12 @@ STOPS = [
     {
         "stop_id": 1724,
         "stop_name": "Victoria Gardens",
-        "webhook_url": "https://trmnl.com/api/custom_plugins/c2c8bb2f-9ca7-4d9e-9aa5-83591d939e0b",
+        "webhook_url": "https://trmnl.com/api/custom_plugins/09639751-0c9a-4850-bd40-44bc5ba60471",
     },
     {
         "stop_id": 2922,
         "stop_name": "Yarra Blvd & Bridge Rd",
-        "webhook_url": "https://trmnl.com/api/custom_plugins/44269cfa-942b-4cb3-80d4-188f8a962855",
+        "webhook_url": "https://trmnl.com/api/custom_plugins/09639751-0c9a-4850-bd40-44bc5ba60471",
     },
 ]
 
