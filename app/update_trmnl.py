@@ -4,10 +4,12 @@ Fetches next tram predictions from TramTracker and pushes them to a TRMNL custom
 """
 
 import re
+import os
 import json
 import requests
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from urllib.parse import urlsplit
 
 MELBOURNE_TZ = ZoneInfo("Australia/Melbourne")
 
@@ -20,12 +22,12 @@ STOPS = [
     {
         "stop_id": 1724,
         "stop_name": "Victoria Gardens",
-        "webhook_url": "https://trmnl.com/api/custom_plugins/09639751-0c9a-4850-bd40-44bc5ba60471",
+        "webhook_env": "TRMNL_VICTORIA_GARDENS_WEBHOOK_URL",
     },
     {
         "stop_id": 2922,
         "stop_name": "Yarra Blvd & Bridge Rd",
-        "webhook_url": "https://trmnl.com/api/custom_plugins/09639751-0c9a-4850-bd40-44bc5ba60471",
+        "webhook_env": "TRMNL_YARRA_BRIDGE_WEBHOOK_URL",
     },
 ]
 
@@ -152,24 +154,56 @@ def fetch_and_push(stop_id: int, stop_name: str, webhook_url: str) -> None:
     print(json.dumps(merge_variables, indent=2))
 
     # 4. POST to TRMNL webhook
-    print(f"\nPushing to TRMNL ({webhook_url})…")
-    trmnl_resp = requests.post(
-        webhook_url,
-        json={"merge_variables": merge_variables},
-        headers={"Content-Type": "application/json"},
-        timeout=15,
-    )
-    trmnl_resp.raise_for_status()
+    print(f"\nPushing to TRMNL ({stop_name})…")
+    try:
+        trmnl_resp = requests.post(
+            webhook_url,
+            json={"merge_variables": merge_variables},
+            headers={"Content-Type": "application/json"},
+            timeout=15,
+            allow_redirects=False,
+        )
+    except requests.RequestException:
+        raise RuntimeError("TRMNL webhook request failed") from None
+    if not 200 <= trmnl_resp.status_code < 300:
+        raise RuntimeError(f"TRMNL webhook HTTP {trmnl_resp.status_code}")
     print(f"Done — HTTP {trmnl_resp.status_code}")
 
 
-def main() -> None:
-    for stop in STOPS:
-        fetch_and_push(
-            stop_id=stop["stop_id"],
-            stop_name=stop["stop_name"],
-            webhook_url=stop["webhook_url"],
+def webhook_for(env_name: str) -> tuple[str, str]:
+    url = os.environ.get(env_name, "").strip()
+    if not url:
+        raise RuntimeError(f"Missing secret: {env_name}")
+    try:
+        parsed = urlsplit(url)
+        match = re.fullmatch(r"/api/custom_plugins/([0-9a-fA-F-]{36})/?", parsed.path)
+        valid = (
+            parsed.scheme == "https"
+            and parsed.hostname in ("trmnl.com", "usetrmnl.com")
+            and not parsed.username and not parsed.password
+            and not parsed.port and not parsed.query and not parsed.fragment
+            and match is not None
         )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise RuntimeError(f"Invalid TRMNL webhook URL in {env_name}")
+    return url, match.group(1).lower()
+
+
+def main() -> None:
+    configs = [(stop, *webhook_for(stop["webhook_env"])) for stop in STOPS]
+    if len({dest_id for _, _, dest_id in configs}) != len(configs):
+        raise RuntimeError("Duplicate TRMNL webhook destination; no data was pushed.")
+    failed = False
+    for stop, url, _ in configs:
+        try:
+            fetch_and_push(stop_id=stop["stop_id"], stop_name=stop["stop_name"], webhook_url=url)
+        except Exception as exc:
+            failed = True
+            print(f"{stop['stop_name']}: {exc}")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
