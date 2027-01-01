@@ -1,0 +1,108 @@
+name: Deploy TRMNL full-screen markup
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/template/full.xml'
+      - '.github/workflows/deploy-trmnl-markup.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trmnl-markup-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and update only the full-screen markup
+        env:
+          TRMNL_API_KEY: ${{ secrets.TRMNL_API_KEY }}
+          TRMNL_PLUGIN_SETTING_ID: ${{ secrets.TRMNL_PLUGIN_SETTING_ID }}
+          BEFORE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import sys
+          import urllib.request
+          import urllib.error
+
+          key = os.environ.get("TRMNL_API_KEY", "")
+          plugins = [part.strip() for part in os.environ.get("TRMNL_PLUGIN_SETTING_ID", "").split(",") if part.strip()]
+          if not key or len(plugins) != 2 or len(set(plugins)) != 2 or any(
+              not re.fullmatch(r"[0-9]+", plugin) for plugin in plugins
+          ):
+              sys.exit("Configure the key and both distinct numeric plugin IDs, separated by a comma.")
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+          headers = {"Authorization": f"Bearer {key}", "User-Agent": "GitHub-TRMNL-Markup-Deploy/1.0", "Accept": "application/json"}
+
+          def call(plugin, label, method, data=None):
+              url = f"https://trmnl.com/api/plugin_settings/{plugin}/markup/markup_full"
+              request = urllib.request.Request(url, method=method, headers=headers,
+                  data=json.dumps(data).encode("utf-8") if data is not None else None)
+              if data is not None:
+                  request.add_header("Content-Type", "application/json")
+              try:
+                  with opener.open(request, timeout=30) as response:
+                      return json.load(response)["data"]
+              except urllib.error.HTTPError as exc:
+                  sys.exit(f"{label}: TRMNL API returned HTTP {exc.code}. Verify the plugin IDs and API key scopes.")
+              except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+                  sys.exit(f"{label}: Could not verify the TRMNL API response; no automatic retry.")
+
+          def normal(text):
+              return text.replace("\r\n", "\n").rstrip("\n") if isinstance(text, str) else text
+
+          path = "app/template/full.xml"
+          desired = pathlib.Path(path).read_text(encoding="utf-8")
+          if not desired.strip():
+              sys.exit("Refusing to deploy empty markup.")
+
+          # Preflight both instances before writing to either one. Never touch settings,
+          # webhooks, data, or other screen sizes. Keep each stop's data independent.
+          current = [(plugin, f"PTV instance {index + 1}", call(plugin, f"PTV instance {index + 1}", "GET").get("markup"))
+                     for index, plugin in enumerate(plugins)]
+          pending = [(plugin, label, markup) for plugin, label, markup in current
+                     if normal(markup) != normal(desired)]
+          if not pending:
+              print("Verified: both PTV full-screen markups match GitHub.")
+              sys.exit(0)
+
+          before = os.environ.get("BEFORE_SHA", "")
+          if os.environ.get("GITHUB_EVENT_NAME") != "push" or not re.fullmatch(r"[0-9a-f]{40}", before):
+              sys.exit("At least one PTV markup differs. Review and reconcile the baseline; neither was changed.")
+          prior = subprocess.run(["git", "show", f"{before}:{path}"], capture_output=True, text=True)
+          if prior.returncode or normal(prior.stdout) == normal(desired):
+              sys.exit("No verified source change; refused to overwrite either instance.")
+          if any(normal(markup) != normal(prior.stdout) for _, _, markup in pending):
+              sys.exit("At least one PTV markup diverged from GitHub. Neither instance was changed.")
+
+          for plugin, label, _ in pending:
+              result = call(plugin, label, "PUT", {"content": desired})
+              if result.get("success") is not True or result.get("size") != "markup_full":
+                  sys.exit(f"{label}: TRMNL did not confirm the write.")
+              if normal(call(plugin, label, "GET").get("markup")) != normal(desired):
+                  sys.exit(f"{label}: Markup write completed but read-back verification differed.")
+              print(f"{label}: verified updated full-screen markup.")
+          print("Verified: both PTV full-screen markups match GitHub.")
+          PY
