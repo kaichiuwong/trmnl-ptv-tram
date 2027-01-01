@@ -12,14 +12,12 @@ const STOPS = [
   {
     stop_id: 1724,
     stop_name: "Victoria Gardens",
-    webhook_url:
-      "https://trmnl.com/api/custom_plugins/09639751-0c9a-4850-bd40-44bc5ba60471",
+    webhook_env: "TRMNL_VICTORIA_GARDENS_WEBHOOK_URL",
   },
   {
     stop_id: 2922,
     stop_name: "Yarra Blvd & Bridge Rd",
-    webhook_url:
-      "https://trmnl.com/api/custom_plugins/09639751-0c9a-4850-bd40-44bc5ba60471",
+    webhook_env: "TRMNL_YARRA_BRIDGE_WEBHOOK_URL",
   },
 ];
 
@@ -54,6 +52,23 @@ function routeColors(routeStr: string): { bg: string; text: string } {
 }
 
 // --- Core logic ---
+
+function webhookFor(envName: string): { url: string; destinationId: string } {
+  const raw = Deno.env.get(envName)?.trim();
+  if (!raw) throw new Error(`Missing secret: ${envName}`);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`Invalid webhook URL in ${envName}`);
+  }
+  const match = url.pathname.match(/^\/api\/custom_plugins\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i);
+  if (url.protocol !== "https:" || !["trmnl.com", "usetrmnl.com"].includes(url.hostname) ||
+      url.username || url.password || url.port || url.search || url.hash || !match) {
+    throw new Error(`Invalid TRMNL webhook URL in ${envName}`);
+  }
+  return { url: url.toString(), destinationId: match[1].toLowerCase() };
+}
 
 interface Departure {
   route: string;
@@ -168,35 +183,63 @@ async function fetchAndPush(
   console.log("Payload:", JSON.stringify(mergeVariables, null, 2));
 
   // POST to TRMNL webhook
-  const trmnlResp = await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ merge_variables: mergeVariables }),
-  });
+  let trmnlResp: Response;
+  try {
+    trmnlResp = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ merge_variables: mergeVariables }),
+      redirect: "error",
+    });
+  } catch {
+    throw new Error("TRMNL webhook request failed");
+  }
 
   if (!trmnlResp.ok) {
     throw new Error(`TRMNL webhook HTTP ${trmnlResp.status}`);
   }
 
-  console.log(`Done — HTTP ${trmnlResp.status}`);
+  console.log(`Done ${stopName} — HTTP ${trmnlResp.status}`);
 }
 
 // --- Entry point ---
 
 Deno.serve(async (_req: Request) => {
-  try {
-    for (const stop of STOPS) {
-      await fetchAndPush(stop.stop_id, stop.stop_name, stop.webhook_url);
-    }
+  const configs: Array<{ stop: typeof STOPS[number]; url: string; destinationId: string }> = [];
+  const results: Array<{ stop_id: number; stop_name: string; ok: boolean; error?: string }> = [];
 
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { "Content-Type": "application/json" },
-    });
-  } catch (err) {
-    console.error(err);
-    return new Response(JSON.stringify({ error: String(err) }), {
+  for (const stop of STOPS) {
+    try {
+      configs.push({ stop, ...webhookFor(stop.webhook_env) });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "Invalid webhook configuration";
+      console.error(`${stop.stop_name}: ${reason}`);
+      results.push({ stop_id: stop.stop_id, stop_name: stop.stop_name, ok: false, error: reason });
+    }
+  }
+
+  if (new Set(configs.map((config) => config.destinationId)).size !== configs.length) {
+    console.error("Duplicate TRMNL webhook destination; no data was pushed.");
+    return new Response(JSON.stringify({ ok: false, error: "Duplicate TRMNL webhook destination" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
   }
+
+  for (const { stop, url } of configs) {
+    try {
+      await fetchAndPush(stop.stop_id, stop.stop_name, url);
+      results.push({ stop_id: stop.stop_id, stop_name: stop.stop_name, ok: true });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "Update failed";
+      console.error(`${stop.stop_name}: ${reason}`);
+      results.push({ stop_id: stop.stop_id, stop_name: stop.stop_name, ok: false, error: reason });
+    }
+  }
+
+  const ok = results.length === STOPS.length && results.every((result) => result.ok);
+  return new Response(JSON.stringify({ ok, results }), {
+    status: ok ? 200 : 500,
+    headers: { "Content-Type": "application/json" },
+  });
 });
