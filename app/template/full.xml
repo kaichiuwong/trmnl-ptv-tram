@@ -1,12 +1,24 @@
-<div class="layout layout--col layout--stretch" style="text-align: left; font-family: Arial, Helvetica, sans-serif; gap: 6px;">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cabin:ital,wght@0,400..700;1,400..700&display=swap');
+</style>
+<style>
+.cabin-root {
+  font-family: "Cabin", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 800;
+  font-style: normal;
+  font-variation-settings: "wdth" 70;
+}
+</style>
+<div class="layout layout--col layout--stretch" style="text-align: left; font-family: 'Cabin', Helvetica, sans-serif; gap: 6px;">
 
   <!-- HEADER: Styled like PTV tram stop sign -->
   <div style="background: #393939; border-radius: 6px; padding: 10px 16px; display: flex; align-items: center; gap: 12px;">
 
     <!-- Station name block -->
     <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 8px;">
-      <div style="font-size: 70px; font-weight: 600; color: white; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ stop_name }}</div>
-      <div style="font-size: 24px; font-weight: 100; color: white; opacity: 0.7; line-height: 1.2; font-family: Arial, Helvetica, sans-serif;">Stop {{ stop_id }}</div>
+      <div style="font-size: 70px; font-weight: 600; color: white; line-height: 1; font-family: 'Cabin', Helvetica, sans-serif;">{{ stop_name }}</div>
+      <div style="font-size: 24px; font-weight: 100; color: white; opacity: 0.7; line-height: 1.2; font-family: 'Cabin', Helvetica, sans-serif;">Stop {{ stop_id }}</div>
     </div>
 
     <!-- PTV logo -->
@@ -23,23 +35,23 @@
 
       <!-- Route Number Box -->
       <div style="background: {{ departure.bg_color }}; width: 110px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 14px;">
-        <span style="font-size: 52px; font-weight: 700; color: {{ departure.text_color }}; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ departure.route }}</span>
+        <span style="font-size: 52px; font-weight: 700; color: {{ departure.text_color }}; line-height: 1; font-family: 'Cabin', Helvetica, sans-serif;">{{ departure.route }}</span>
       </div>
 
       <!-- Destination Box -->
       <div style="flex: 1; display: flex; align-items: center; padding: 8px 18px; border-left: 2px solid black;">
-        <span style="font-size: 38px; font-weight: 600; line-height: 1.1; font-family: Arial, Helvetica, sans-serif;">{{ departure.destination }}</span>
+        <span style="font-size: 38px; font-weight: 600; line-height: 1.1; font-family: 'Cabin', Helvetica, sans-serif;">{{ departure.destination }}</span>
       </div>
 
       <!-- Minutes Box -->
       <div style="width: 130px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 8px 14px; border-left: 2px solid black; gap: 4px;">
         {% if departure.minutes %}
-          <span style="font-size: 68px; font-weight: 700; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ departure.minutes }}</span>
-          <span style="font-size: 24px; align-self: flex-end; padding-bottom: 8px; font-family: Arial, Helvetica, sans-serif;">min</span>
+          <span style="font-size: 68px; font-weight: 700; line-height: 1; font-family: 'Cabin', Helvetica, sans-serif;">{{ departure.minutes }}</span>
+          <span style="font-size: 24px; align-self: flex-end; padding-bottom: 8px; font-family: 'Cabin', Helvetica, sans-serif;">min</span>
         {% elsif departure.time %}
-          <span style="font-size: 48px; font-weight: 700; line-height: 1; font-family: Arial, Helvetica, sans-serif;">{{ departure.time }}</span>
+          <span style="font-size: 48px; font-weight: 700; line-height: 1; font-family: 'Cabin', Helvetica, sans-serif;">{{ departure.time }}</span>
         {% else %}
-          <span style="font-size: 48px; font-weight: 700; line-height: 1; font-family: Arial, Helvetica, sans-serif;">now</span>
+          <span style="font-size: 48px; font-weight: 700; line-height: 1; font-family: 'Cabin', Helvetica, sans-serif;">now</span>
         {% endif %}
       </div>
 
@@ -51,15 +63,15 @@
   <div class="flex flex--col stretch-y" style="border: 2px solid black; border-radius: 6px; overflow: hidden; margin-top: 2px; width: 100%;">
     {% if service_alert %}
       <div style="background: black; padding: 8px 16px; display: flex; align-items: center; gap: 10px;">
-        <span style="font-size: 32px; color: white; line-height: 1; font-family: Arial, Helvetica, sans-serif;">ⓘ</span>
-        <span style="font-size: 30px; font-weight: 700; color: white; font-family: Arial, Helvetica, sans-serif;">Service Updates</span>
+        <span style="font-size: 32px; color: white; line-height: 1; font-family: 'Cabin', Helvetica, sans-serif;">ⓘ</span>
+        <span style="font-size: 30px; font-weight: 700; color: white; font-family: 'Cabin', Helvetica, sans-serif;">Service Updates</span>
       </div>
       <div style="flex: 1; display: flex; align-items: center; padding: 10px 18px;">
-        <span style="font-size: 28px; line-height: 1.4; font-family: Arial, Helvetica, sans-serif;">{{ service_alert }}</span>
+        <span style="font-size: 28px; line-height: 1.4; font-family: 'Cabin', Helvetica, sans-serif;">{{ service_alert }}</span>
       </div>
     {% else %}
       <div style="flex: 1; display: flex; align-items: center; padding: 10px 18px;">
-        <span style="font-size: 28px; font-family: Arial, Helvetica, sans-serif;">No service alerts at this time.</span>
+        <span style="font-size: 28px; font-family: 'Cabin', Helvetica, sans-serif;">No service alerts at this time.</span>
       </div>
     {% endif %}
   </div>
