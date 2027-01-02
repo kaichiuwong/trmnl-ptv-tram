@@ -33,6 +33,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
+          import hashlib
           import json
           import os
           import pathlib
@@ -71,7 +72,24 @@ jobs:
                   sys.exit(f"{label}: Could not verify the TRMNL API response; no automatic retry.")
 
           def normal(text):
-              return text.replace("\r\n", "\n").rstrip("\n") if isinstance(text, str) else text
+              return text.replace("\r\n", "\n").rstrip("\n") if isinstance(text, str) else None
+
+          # The two live editors were verified line-by-line on the owner's Mac.
+          # Their exact indentation was not exposed. Allow indentation/blank-line
+          # equivalence only for this reviewed baseline, never for future markup.
+          BASELINE_SHA256 = "4bbc34fd4cde46e049dbe84707303ec5c08520ff5134f30f0191ea5e7b32c585"
+
+          def baseline_digest(text):
+              if not isinstance(text, str):
+                  return None
+              canonical = "\n".join(line.strip() for line in text.splitlines() if line.strip())
+              return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+          def equivalent(actual, expected):
+              if not isinstance(actual, str) or not isinstance(expected, str):
+                  return False
+              return (normal(actual) == normal(expected) or
+                      baseline_digest(actual) == baseline_digest(expected) == BASELINE_SHA256)
 
           path = "app/template/full.xml"
           desired = pathlib.Path(path).read_text(encoding="utf-8")
@@ -83,7 +101,7 @@ jobs:
           current = [(plugin, f"PTV instance {index + 1}", call(plugin, f"PTV instance {index + 1}", "GET").get("markup"))
                      for index, plugin in enumerate(plugins)]
           pending = [(plugin, label, markup) for plugin, label, markup in current
-                     if normal(markup) != normal(desired)]
+                     if not equivalent(markup, desired)]
           if not pending:
               print("Verified: both PTV full-screen markups match GitHub.")
               sys.exit(0)
@@ -91,17 +109,24 @@ jobs:
           before = os.environ.get("BEFORE_SHA", "")
           if os.environ.get("GITHUB_EVENT_NAME") != "push" or not re.fullmatch(r"[0-9a-f]{40}", before):
               sys.exit("At least one PTV markup differs. Review and reconcile the baseline; neither was changed.")
+          # Baseline/workflow adoption is verify-only. If either live screen drifted
+          # since the snapshot, stop instead of pushing content during this merge.
+          workflow_path = ".github/workflows/deploy-trmnl-markup.yml"
+          previous_workflow = subprocess.run(["git", "show", f"{before}:{workflow_path}"], capture_output=True, text=True)
+          if previous_workflow.returncode or normal(previous_workflow.stdout) != normal(pathlib.Path(workflow_path).read_text(encoding="utf-8")):
+              sys.exit("Workflow changed: verification only; neither instance was changed.")
+
           prior = subprocess.run(["git", "show", f"{before}:{path}"], capture_output=True, text=True)
-          if prior.returncode or normal(prior.stdout) == normal(desired):
+          if prior.returncode or equivalent(prior.stdout, desired):
               sys.exit("No verified source change; refused to overwrite either instance.")
-          if any(normal(markup) != normal(prior.stdout) for _, _, markup in pending):
+          if any(not equivalent(markup, prior.stdout) for _, _, markup in pending):
               sys.exit("At least one PTV markup diverged from GitHub. Neither instance was changed.")
 
           for plugin, label, _ in pending:
               result = call(plugin, label, "PUT", {"content": desired})
               if result.get("success") is not True or result.get("size") != "markup_full":
                   sys.exit(f"{label}: TRMNL did not confirm the write.")
-              if normal(call(plugin, label, "GET").get("markup")) != normal(desired):
+              if not equivalent(call(plugin, label, "GET").get("markup"), desired):
                   sys.exit(f"{label}: Markup write completed but read-back verification differed.")
               print(f"{label}: verified updated full-screen markup.")
           print("Verified: both PTV full-screen markups match GitHub.")
